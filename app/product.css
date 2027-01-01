@@ -758,6 +758,12 @@ footer span {
     transform 0.24s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.18s ease;
 }
+.epub-container {
+  transition: opacity 0.14s ease;
+}
+.epub-container.is-fitting {
+  opacity: 0;
+}
 .reader-focus .reader-header {
   transform: translateY(calc(-100% - env(safe-area-inset-top)));
   opacity: 0;

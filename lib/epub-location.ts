@@ -280,10 +280,11 @@ export function alignTargetToPageTop(
     ...(startsBlock ? [] : [[block, 'top'] as [HTMLElement, 'top']]),
     ...earlier.map((item) => [item, 'bottom'] as [HTMLElement, 'bottom']),
   ];
-  for (const [holder, side] of holders) {
-    // Where the target line sits for a given gap. Reading layout is
-    // synchronous, so no frames are needed between measurements.
-    const measure = (gap: number) => {
+  // Where the target line sits for a given gap. Reading layout is synchronous,
+  // so no frames are needed between measurements, but each new gap lays out
+  // the whole chapter again: measure as few as possible.
+  const measureWith =
+    (holder: HTMLElement, side: 'top' | 'bottom') => (gap: number) => {
       setPageGap(holder, gap, side);
       const line = lineOf(content.range(target));
       if (!line) return undefined;
@@ -291,20 +292,43 @@ export function alignTargetToPageTop(
       return {
         page: Math.floor((line.left - body.left) / stride),
         height: line.height,
+        top: line.top - body.top - parseFloat(style.paddingTop),
         // Letters sit a little below the top of their line box, so the first
         // line of a page measures a few pixels down; a whole line above it
         // would measure at least one line height.
-        atTop:
-          line.top - body.top - parseFloat(style.paddingTop) < line.height,
+        atTop: line.top - body.top - parseFloat(style.paddingTop) < line.height,
       };
     };
+  // The line leaves its page once the gap is just larger than the space below
+  // it, so try that size first. Text moves in whole lines when the paragraph
+  // began on an earlier page, hence the second, half a line larger.
+  const [nearest] = holders;
+  const start = nearest && measureWith(...nearest)(0);
+  if (start?.atTop) return true;
+  if (start) {
+    const lineHeight =
+      parseFloat(content.window.getComputedStyle(block).lineHeight) ||
+      start.height;
+    const below = columnHeight - start.top - (start.height + lineHeight) / 2;
+    for (const [holder, side] of holders) {
+      const measure = measureWith(holder, side);
+      for (const gap of [below + 1, below + 1 + lineHeight / 2]) {
+        if (gap <= 0) continue;
+        const moved = measure(gap);
+        if (moved && moved.page > start.page && moved.atTop) return true;
+      }
+      setPageGap(holder, 0);
+    }
+  }
+  for (const [holder, side] of holders) {
+    const measure = measureWith(holder, side);
     try {
       const found = measure(0);
       if (!found) break;
       if (found.atTop) return true;
-      // Grow the gap half a line at a time until the line first moves to the
-      // next page (a gap taller than a page can stop pushing text, so search
-      // upward from zero), then narrow down the exact size.
+      // Otherwise search: grow the gap half a line at a time until the line
+      // first moves to the next page (a gap taller than a page can stop pushing
+      // text, so search upward from zero), then narrow down the exact size.
       const step = Math.max(4, found.height / 2);
       let low = 0;
       let high = 0;

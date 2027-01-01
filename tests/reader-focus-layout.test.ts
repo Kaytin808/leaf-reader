@@ -153,6 +153,12 @@ test('normal reading keeps the page between toolbars; Focus gives EPUB and TXT t
     /pointer-events:\s*none/,
   );
 
+  // The text fades while EPUB.js reloads the chapter for a new size, and every
+  // way out of that work brings it back.
+  assert.match(rule('.epub-container.is-fitting'), /opacity:\s*0/);
+  assert.match(readerSource, /if \(run === latest\) fadeText\(false\);/);
+  assert.equal((readerSource.match(/fadeText\(false\);/g) || []).length, 3);
+
   const recoveryControl = rule('.reader-focus-actions');
   assert.match(recoveryControl, /safe-area-inset-bottom/);
   assert.match(recoveryControl, /display:\s*none/);

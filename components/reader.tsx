@@ -1091,8 +1091,16 @@ export default function Reader({ book, onClose, onUpdate }: Props) {
     if (book.format !== 'epub' || !mount.current) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout>;
+    // EPUB.js reloads the chapter to fit a new size. Fade the text out while
+    // that happens so the blank and half-placed pages are never seen.
+    const fadeText = (hidden: boolean) =>
+      mount.current
+        ?.querySelector('.epub-container')
+        ?.classList.toggle('is-fitting', hidden);
+    let latest = 0;
     const schedule = (delay = 160) => {
       if (!epubReady.current) return;
+      const run = ++latest;
       if (!screenAnchor.current && mount.current)
         screenAnchor.current = firstVisibleTextCfi(
           epubContents.current,
@@ -1102,18 +1110,25 @@ export default function Reader({ book, onClose, onUpdate }: Props) {
         highlightVisitRef.current?.current ?? current.current,
       );
       setSaveState('Fitting page…');
+      fadeText(true);
       clearTimeout(timer);
       const resizeAtCurrentPage = async () => {
         const area = mount.current;
         const r = rendition.current;
         if (cancelled || !area || !r) return;
-        if (!epubReady.current) return;
+        if (!epubReady.current) {
+          fadeText(false);
+          return;
+        }
         if (navigationPending.current) {
           timer = setTimeout(() => void resizeAtCurrentPage(), 80);
           return;
         }
         const snapshot = layoutReflow.current.snapshot();
-        if (!snapshot) return;
+        if (!snapshot) {
+          fadeText(false);
+          return;
+        }
         const { anchor, revision } = snapshot;
         const previous = anchor.location;
         const target = screenAnchor.current ?? previous;
@@ -1167,6 +1182,8 @@ export default function Reader({ book, onClose, onUpdate }: Props) {
         } finally {
           navigationPending.current = false;
           if (!cancelled && rendition.current === r) setTurning(false);
+          // A newer size is already waiting: stay hidden until it is done.
+          if (run === latest) fadeText(false);
         }
       };
       timer = setTimeout(() => void resizeAtCurrentPage(), delay);
